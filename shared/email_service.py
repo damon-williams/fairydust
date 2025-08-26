@@ -33,7 +33,59 @@ SMTP_ENABLED = os.getenv("SMTP_ENABLED", "true").lower() == "true"
 
 
 async def send_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None):
-    """Send email using SMTP with timeout and retry logic"""
+    """Send email - now uses Resend API directly since SMTP is broken on Railway"""
+
+    # Use Resend API directly (SMTP doesn't work on Railway)
+    try:
+        # Check if we have API key
+        api_key = os.getenv("RESEND_API_KEY")
+        if not api_key:
+            # Fallback to SMTP if no API key (for backwards compatibility)
+            logger.warning(
+                "⚠️ No RESEND_API_KEY configured, trying SMTP (likely to fail on Railway)"
+            )
+            await send_email_via_smtp(to_email, subject, body, html_body)
+            return
+
+        # Use Resend API
+        logger.info(f"📧 Sending email to {to_email} via Resend API")
+
+        import httpx
+
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "from": FROM_EMAIL,
+                    "to": to_email,
+                    "subject": subject,
+                    "text": body,
+                    "html": html_body if html_body else None,
+                },
+                timeout=30.0,
+            )
+
+            if response.status_code == 200:
+                logger.info(f"✅ Successfully sent email to {to_email}: {subject}")
+            else:
+                logger.error(f"❌ Resend API error ({response.status_code}): {response.text}")
+                # Don't retry - Resend API errors are usually permanent (bad API key, etc.)
+
+    except Exception as e:
+        logger.error(f"❌ Error sending email: {e}")
+        # Try SMTP as last resort
+        logger.info("🔄 Attempting SMTP as last resort...")
+        await send_email_via_smtp(to_email, subject, body, html_body)
+
+
+async def send_email_via_smtp(
+    to_email: str, subject: str, body: str, html_body: Optional[str] = None
+):
+    """Legacy SMTP sending - kept for backwards compatibility but doesn't work on Railway"""
 
     # Check if SMTP is disabled
     if not SMTP_ENABLED:
@@ -63,7 +115,7 @@ async def send_email(to_email: str, subject: str, body: str, html_body: Optional
     for attempt in range(MAX_RETRIES):
         try:
             logger.info(
-                f"📧 Attempting to send email to {to_email} (attempt {attempt + 1}/{MAX_RETRIES})"
+                f"📧 Attempting to send email via SMTP to {to_email} (attempt {attempt + 1}/{MAX_RETRIES})"
             )
 
             # Send email with timeout
@@ -80,7 +132,7 @@ async def send_email(to_email: str, subject: str, body: str, html_body: Optional
                 timeout=SMTP_TIMEOUT,  # Overall operation timeout
             )
 
-            logger.info(f"✅ Successfully sent email to {to_email}: {subject}")
+            logger.info(f"✅ Successfully sent email via SMTP to {to_email}: {subject}")
             return
 
         except asyncio.TimeoutError:
@@ -109,26 +161,9 @@ async def send_email(to_email: str, subject: str, body: str, html_body: Optional
 
     # If we get here, all retries failed
     logger.error(
-        f"❌ Failed to send email to {to_email} after {MAX_RETRIES} attempts. " f"Subject: {subject}"
+        f"❌ Failed to send email via SMTP to {to_email} after {MAX_RETRIES} attempts. "
+        f"Subject: {subject}"
     )
-
-    # Try Resend API as fallback
-    try:
-        from .resend_service import send_email_via_api
-
-        logger.info("🔄 Attempting to send via Resend API as fallback...")
-        logger.info(f"   RESEND_API_KEY configured: {bool(os.getenv('RESEND_API_KEY'))}")
-        logger.info(f"   RESEND_API_ENABLED: {os.getenv('RESEND_API_ENABLED', 'not set')}")
-        
-        success = await send_email_via_api(to_email, subject, body, html_body)
-        if success:
-            logger.info("✅ Successfully sent email via Resend API fallback")
-        else:
-            logger.error("❌ Resend API fallback also failed")
-    except ImportError as e:
-        logger.error(f"❌ Resend API service import error: {e}")
-    except Exception as e:
-        logger.error(f"❌ Error using Resend API fallback: {e}")
 
 
 async def send_otp_email(email: str, otp: str):

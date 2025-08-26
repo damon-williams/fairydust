@@ -23,17 +23,23 @@ async def send_email_via_api(
     # Check if explicitly disabled
     logger.debug(f"RESEND_API_ENABLED env var: {os.getenv('RESEND_API_ENABLED', 'not set')}")
     if not RESEND_ENABLED:
-        logger.info(f"📧 Resend API disabled (RESEND_API_ENABLED={os.getenv('RESEND_API_ENABLED', 'not set')})")
+        logger.info(
+            f"📧 Resend API disabled (RESEND_API_ENABLED={os.getenv('RESEND_API_ENABLED', 'not set')})"
+        )
         logger.info(f"   Would send email to {to_email}: {subject}")
         return False
 
     if not RESEND_API_KEY:
         logger.warning(f"⚠️ Resend API key not configured - Cannot send email to {to_email}")
-        logger.warning(f"   Set RESEND_API_KEY environment variable with your API key from https://resend.com/api-keys")
+        logger.warning(
+            "   Set RESEND_API_KEY environment variable with your API key from https://resend.com/api-keys"
+        )
         return False
-    
+
     # Log that we have the API key (mask it for security)
-    masked_key = f"{RESEND_API_KEY[:7]}...{RESEND_API_KEY[-4:]}" if len(RESEND_API_KEY) > 11 else "***"
+    masked_key = (
+        f"{RESEND_API_KEY[:7]}...{RESEND_API_KEY[-4:]}" if len(RESEND_API_KEY) > 11 else "***"
+    )
     logger.info(f"🔑 Resend API key found: {masked_key}")
 
     try:
@@ -61,7 +67,7 @@ async def send_email_via_api(
                 return True
             else:
                 logger.error(f"❌ Resend API error ({response.status_code}): {response.text}")
-                logger.error(f"   Request URL: https://api.resend.com/emails")
+                logger.error("   Request URL: https://api.resend.com/emails")
                 logger.error(f"   From: {FROM_EMAIL}, To: {to_email}")
                 return False
 
