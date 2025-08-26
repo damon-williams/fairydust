@@ -6,21 +6,35 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import HTTPException
+from auth import get_current_admin_user
 
-from shared.auth_middleware import require_admin
 from shared.database import get_db
 
-# Create router
-payments_router = APIRouter(dependencies=[Depends(require_admin)])
+# Create router - no global dependencies, we'll use get_current_admin_user per endpoint
+payments_router = APIRouter()
 
 # Get ledger service URL
 environment = os.getenv("ENVIRONMENT", "staging")
 base_url_suffix = "production" if environment == "production" else "staging"
 ledger_url = f"https://fairydust-ledger-{base_url_suffix}.up.railway.app"
 
+# Service authentication token for ledger calls
+SERVICE_JWT_TOKEN = os.getenv("SERVICE_JWT_TOKEN")
+
+
+def get_service_auth_headers():
+    """Get headers for service-to-service authentication"""
+    if not SERVICE_JWT_TOKEN:
+        raise HTTPException(
+            status_code=500,
+            detail="SERVICE_JWT_TOKEN not configured for admin service authentication",
+        )
+    return {"Authorization": f"Bearer {SERVICE_JWT_TOKEN}"}
+
 
 @payments_router.get("/transactions")
 async def get_payment_transactions(
+    admin_user: dict = Depends(get_current_admin_user),
     user_id: Optional[str] = Query(None, description="Filter by user ID"),
     status: Optional[str] = Query(None, description="Filter by status"),
     platform: Optional[str] = Query(None, description="Filter by platform"),
@@ -97,7 +111,7 @@ async def get_payment_transactions(
 
 
 @payments_router.get("/stats")
-async def get_payment_stats():
+async def get_payment_stats(admin_user: dict = Depends(get_current_admin_user)):
     """Get payment statistics and analytics"""
 
     db = await get_db()
@@ -166,6 +180,7 @@ async def get_payment_stats():
 
 @payments_router.get("/verification-failures")
 async def get_verification_failures(
+    admin_user: dict = Depends(get_current_admin_user),
     limit: int = Query(50, le=200, description="Number of failures to return"),
     days: int = Query(7, le=30, description="Number of days to look back"),
 ):
@@ -207,15 +222,20 @@ async def get_verification_failures(
 
 
 @payments_router.post("/refund/{transaction_id}")
-async def refund_transaction(transaction_id: str, reason: str):
+async def refund_transaction(
+    transaction_id: str, 
+    reason: str, 
+    admin_user: dict = Depends(get_current_admin_user)
+):
     """Refund a transaction via ledger service"""
 
     try:
-        # Call ledger service refund endpoint
+        # Call ledger service refund endpoint with service authentication
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{ledger_url}/admin/refund",
                 json={"transaction_id": transaction_id, "reason": reason},
+                headers=get_service_auth_headers(),
                 timeout=30.0,
             )
 
