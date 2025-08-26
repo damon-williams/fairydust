@@ -7,7 +7,7 @@ import httpx
 import jwt
 from auth import AdminAuth, get_current_admin_user, optional_admin_user
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 
 from shared.database import Database, get_db
 from shared.redis_client import get_redis
@@ -145,15 +145,29 @@ async def login(
     logger.info(f"🔐 Admin login - User found: {bool(user)}")
     print(f"🔐 Admin login - User found: {bool(user)}")
     
+    # Check if this is an API request (from React frontend) vs HTML form submission
+    is_api_request = (
+        request.headers.get("accept", "").startswith("application/json") or
+        "application/json" in request.headers.get("content-type", "") or
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+    )
+    print(f"🔐 Admin login - API request detected: {is_api_request}")
+    
     if not user:
-        return HTMLResponse(
+        if is_api_request:
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "message": "Admin access required. Please contact support."}
+            )
+        else:
+            return HTMLResponse(
+                """
+                <script>
+                    alert('Admin access required. Please contact support.');
+                    window.location.href = '/admin/login';
+                </script>
             """
-            <script>
-                alert('Admin access required. Please contact support.');
-                window.location.href = '/admin/login';
-            </script>
-        """
-        )
+            )
 
     # Verify OTP via identity service
     async with httpx.AsyncClient(timeout=30.0) as client:
@@ -173,14 +187,21 @@ async def login(
             if response.status_code != 200:
                 response_text = response.text
                 print(f"🔐 Admin OTP verification - Error response: {response_text}")
-                return HTMLResponse(
-                    f"""
-                    <script>
-                        alert('Invalid OTP - Status {response.status_code}');
-                        window.location.href = '/admin/login';
-                    </script>
-                """
-                )
+                
+                if is_api_request:
+                    return JSONResponse(
+                        status_code=400,
+                        content={"success": False, "message": f"Invalid OTP - Status {response.status_code}"}
+                    )
+                else:
+                    return HTMLResponse(
+                        f"""
+                        <script>
+                            alert('Invalid OTP - Status {response.status_code}');
+                            window.location.href = '/admin/login';
+                        </script>
+                    """
+                    )
             
             # Parse the successful response to get user data
             otp_response = response.json()
@@ -243,17 +264,44 @@ async def login(
     except Exception as e:
         print(f"🔐 Admin login - Error creating session: {str(e)}")
         print(f"🔐 Admin login - User object: {user}")
-        return HTMLResponse(
+        
+        if is_api_request:
+            return JSONResponse(
+                status_code=500,
+                content={"success": False, "message": "Failed to create session"}
+            )
+        else:
+            return HTMLResponse(
+                """
+                <script>
+                    alert('Failed to create session');
+                    window.location.href = '/admin/login';
+                </script>
             """
-            <script>
-                alert('Failed to create session');
-                window.location.href = '/admin/login';
-            </script>
-        """
-        )
+            )
 
-    # Set session cookie and redirect
-    response = RedirectResponse(url="/admin/dashboard", status_code=302)
+    # Return JSON for API requests, HTML redirect for form submissions
+    if is_api_request:
+        print(f"🔐 Admin login - Returning JSON response for API request")
+        user_data = {
+            "id": str(user_id),
+            "fairyname": fairyname,
+            "email": user["email"] if isinstance(user, dict) else user.get("email") if hasattr(user, "get") else getattr(user, "email", None),
+            "is_admin": True
+        }
+        
+        response = JSONResponse(
+            content={
+                "success": True,
+                "user": user_data,
+                "message": "Login successful"
+            }
+        )
+    else:
+        print(f"🔐 Admin login - Returning HTML redirect for form submission")
+        response = RedirectResponse(url="/admin/dashboard", status_code=302)
+    
+    # Set session cookie for both response types
     response.set_cookie(
         key="admin_session",
         value=session_token,
