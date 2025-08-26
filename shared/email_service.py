@@ -117,13 +117,16 @@ async def send_email(to_email: str, subject: str, body: str, html_body: Optional
         from .resend_service import send_email_via_api
 
         logger.info("🔄 Attempting to send via Resend API as fallback...")
+        logger.info(f"   RESEND_API_KEY configured: {bool(os.getenv('RESEND_API_KEY'))}")
+        logger.info(f"   RESEND_API_ENABLED: {os.getenv('RESEND_API_ENABLED', 'not set')}")
+        
         success = await send_email_via_api(to_email, subject, body, html_body)
         if success:
             logger.info("✅ Successfully sent email via Resend API fallback")
         else:
             logger.error("❌ Resend API fallback also failed")
-    except ImportError:
-        logger.debug("Resend API service not available for fallback")
+    except ImportError as e:
+        logger.error(f"❌ Resend API service import error: {e}")
     except Exception as e:
         logger.error(f"❌ Error using Resend API fallback: {e}")
 
