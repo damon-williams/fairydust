@@ -20,12 +20,14 @@ async def send_email_via_api(
 ):
     """Send email using Resend's API instead of SMTP"""
 
+    # Check if explicitly disabled
     if not RESEND_ENABLED:
-        logger.info(f"📧 Resend API disabled - Would send email to {to_email}: {subject}")
+        logger.info(f"📧 Resend API explicitly disabled - Would send email to {to_email}: {subject}")
         return False
 
     if not RESEND_API_KEY:
         logger.warning(f"⚠️ Resend API key not configured - Cannot send email to {to_email}")
+        logger.warning(f"   Set RESEND_API_KEY environment variable with your API key from https://resend.com/api-keys")
         return False
 
     try:
