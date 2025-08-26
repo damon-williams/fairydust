@@ -169,6 +169,25 @@ async def login(
                     </script>
                 """
                 )
+            
+            # Parse the successful response to get user data
+            otp_response = response.json()
+            print(f"🔐 Admin OTP verification - Success response keys: {otp_response.keys()}")
+            
+            # The identity service returns user data in the response
+            # We need to extract it properly
+            verified_user = otp_response.get("user", {})
+            if not verified_user:
+                print(f"🔐 Admin OTP verification - No user data in response: {otp_response}")
+                return HTMLResponse(
+                    """
+                    <script>
+                        alert('Authentication failed - no user data');
+                        window.location.href = '/admin/login';
+                    </script>
+                """
+                )
+                
         except Exception as e:
             print(f"🔐 Admin OTP verification - Exception: {str(e)}")
             return HTMLResponse(
@@ -180,10 +199,46 @@ async def login(
             """
             )
 
-    # Create admin session
+    # Create admin session using the verified user data from OTP response
     redis_client = await get_redis()
     auth = AdminAuth(redis_client)
-    session_token = await auth.create_admin_session(str(user["id"]), user["fairyname"])
+    
+    # Use the user data from the database query (which we know is an admin)
+    # The 'user' variable here is from the database fetch_one on line 131
+    try:
+        # Debug: log the user object structure
+        print(f"🔐 Admin login - User object type: {type(user)}")
+        print(f"🔐 Admin login - User object keys: {user.keys() if hasattr(user, 'keys') else 'not a dict'}")
+        
+        # Access user data properly based on the database return type
+        user_id = user["id"] if isinstance(user, dict) else user.get("id") if hasattr(user, "get") else getattr(user, "id", None)
+        fairyname = user["fairyname"] if isinstance(user, dict) else user.get("fairyname") if hasattr(user, "get") else getattr(user, "fairyname", None)
+        
+        if not user_id or not fairyname:
+            print(f"🔐 Admin login - Failed to extract user data. User object: {user}")
+            return HTMLResponse(
+                """
+                <script>
+                    alert('Authentication failed - invalid user data');
+                    window.location.href = '/admin/login';
+                </script>
+            """
+            )
+        
+        session_token = await auth.create_admin_session(str(user_id), fairyname)
+        print(f"🔐 Admin login - Session created for user {fairyname} (ID: {user_id})")
+        
+    except Exception as e:
+        print(f"🔐 Admin login - Error creating session: {str(e)}")
+        print(f"🔐 Admin login - User object: {user}")
+        return HTMLResponse(
+            """
+            <script>
+                alert('Failed to create session');
+                window.location.href = '/admin/login';
+            </script>
+        """
+        )
 
     # Set session cookie and redirect
     response = RedirectResponse(url="/admin/dashboard", status_code=302)
