@@ -54,12 +54,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const login = async (identifier: string, code: string): Promise<boolean> => {
+    console.log('🔍 AUTH_DEBUG: Login called', { identifier, codeLength: code.length });
     setState(prev => ({ ...prev, isLoading: true }));
     
     try {
+      console.log('🔍 AUTH_DEBUG: Calling AuthAPI.verifyOTP...');
       const result = await AuthAPI.verifyOTP({ identifier, code });
+      console.log('🔍 AUTH_DEBUG: AuthAPI result:', { 
+        success: result.success, 
+        hasUser: !!result.user,
+        userKeys: result.user ? Object.keys(result.user) : []
+      });
       
       if (result.success && result.user) {
+        console.log('🔍 AUTH_DEBUG: Setting authenticated state');
         setState({
           user: result.user,
           isLoading: false,
@@ -67,10 +75,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         return true;
       } else {
+        console.log('🔍 AUTH_DEBUG: Login failed - no success or user');
         setState(prev => ({ ...prev, isLoading: false }));
         return false;
       }
     } catch (error) {
+      console.log('🔍 AUTH_DEBUG: Login threw error:', error);
       setState(prev => ({ ...prev, isLoading: false }));
       return false;
     }

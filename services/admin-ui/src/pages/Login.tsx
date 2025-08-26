@@ -43,11 +43,22 @@ export function Login() {
       return;
     }
 
+    console.log('🔍 LOGIN_DEBUG: Starting login process', {
+      identifier,
+      otpLength: otp.trim().length,
+      timestamp: new Date().toISOString()
+    });
+
     setError('');
+    console.log('🔍 LOGIN_DEBUG: Calling auth.login()...');
     const success = await login(identifier, otp.trim());
+    console.log('🔍 LOGIN_DEBUG: Login result:', success);
     
     if (!success) {
+      console.log('🔍 LOGIN_DEBUG: Login failed, showing error');
       setError('Invalid OTP or insufficient admin permissions');
+    } else {
+      console.log('🔍 LOGIN_DEBUG: Login succeeded!');
     }
   };
 
@@ -117,7 +128,7 @@ export function Login() {
                 onClick={() => setIdentifier('damonw@gmail.com')}
                 disabled={isLoading}
               >
-                🚀 Quick Fill (Dev)
+                🚀 Quick Fill
               </Button>
 
               <Button 
