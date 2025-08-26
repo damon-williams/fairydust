@@ -18,6 +18,19 @@ environment = os.getenv("ENVIRONMENT", "staging")
 base_url_suffix = "production" if environment == "production" else "staging"
 ledger_url = f"https://fairydust-ledger-{base_url_suffix}.up.railway.app"
 
+# Service authentication token for ledger calls
+SERVICE_JWT_TOKEN = os.getenv("SERVICE_JWT_TOKEN")
+
+
+def get_service_auth_headers():
+    """Get headers for service-to-service authentication"""
+    if not SERVICE_JWT_TOKEN:
+        raise HTTPException(
+            status_code=500,
+            detail="SERVICE_JWT_TOKEN not configured for admin service authentication",
+        )
+    return {"Authorization": f"Bearer {SERVICE_JWT_TOKEN}"}
+
 
 @payments_router.get("/transactions")
 async def get_payment_transactions(
@@ -211,11 +224,12 @@ async def refund_transaction(transaction_id: str, reason: str):
     """Refund a transaction via ledger service"""
 
     try:
-        # Call ledger service refund endpoint
+        # Call ledger service refund endpoint with service authentication
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{ledger_url}/admin/refund",
                 json={"transaction_id": transaction_id, "reason": reason},
+                headers=get_service_auth_headers(),
                 timeout=30.0,
             )
 
