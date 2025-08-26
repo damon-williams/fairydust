@@ -1,4 +1,6 @@
 # email_service.py
+import asyncio
+import logging
 import os
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
@@ -7,6 +9,8 @@ from typing import Optional
 
 import aiosmtplib
 
+logger = logging.getLogger(__name__)
+
 # Email configuration
 SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
@@ -14,9 +18,35 @@ SMTP_USERNAME = os.getenv("SMTP_USERNAME")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD")
 FROM_EMAIL = os.getenv("FROM_EMAIL", "noreply@fairydust.fun")
 
+# Timeout configuration (in seconds)
+SMTP_TIMEOUT = int(os.getenv("SMTP_TIMEOUT", "30"))  # 30 second timeout
+SMTP_CONNECTION_TIMEOUT = int(
+    os.getenv("SMTP_CONNECTION_TIMEOUT", "10")
+)  # 10 second connection timeout
+
+# Retry configuration
+MAX_RETRIES = int(os.getenv("SMTP_MAX_RETRIES", "3"))
+RETRY_DELAY = int(os.getenv("SMTP_RETRY_DELAY", "5"))  # 5 seconds between retries
+
+# Feature flag to disable emails (useful for local development)
+SMTP_ENABLED = os.getenv("SMTP_ENABLED", "true").lower() == "true"
+
 
 async def send_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None):
-    """Send email using SMTP"""
+    """Send email using SMTP with timeout and retry logic"""
+
+    # Check if SMTP is disabled
+    if not SMTP_ENABLED:
+        logger.info(f"📧 SMTP disabled - Would send email to {to_email}: {subject}")
+        return
+
+    # Check if credentials are configured
+    if not SMTP_USERNAME or not SMTP_PASSWORD:
+        logger.warning(
+            f"⚠️ SMTP credentials not configured - Skipping email to {to_email}: {subject}"
+        )
+        return
+
     message = MIMEMultipart("alternative")
     message["From"] = FROM_EMAIL
     message["To"] = to_email
@@ -29,15 +59,73 @@ async def send_email(to_email: str, subject: str, body: str, html_body: Optional
     if html_body:
         message.attach(MIMEText(html_body, "html"))
 
-    # Send email
-    await aiosmtplib.send(
-        message,
-        hostname=SMTP_HOST,
-        port=SMTP_PORT,
-        username=SMTP_USERNAME,
-        password=SMTP_PASSWORD,
-        start_tls=True,
+    # Retry logic
+    for attempt in range(MAX_RETRIES):
+        try:
+            logger.info(
+                f"📧 Attempting to send email to {to_email} (attempt {attempt + 1}/{MAX_RETRIES})"
+            )
+
+            # Send email with timeout
+            await asyncio.wait_for(
+                aiosmtplib.send(
+                    message,
+                    hostname=SMTP_HOST,
+                    port=SMTP_PORT,
+                    username=SMTP_USERNAME,
+                    password=SMTP_PASSWORD,
+                    start_tls=True,
+                    timeout=SMTP_CONNECTION_TIMEOUT,  # Connection timeout
+                ),
+                timeout=SMTP_TIMEOUT,  # Overall operation timeout
+            )
+
+            logger.info(f"✅ Successfully sent email to {to_email}: {subject}")
+            return
+
+        except asyncio.TimeoutError:
+            logger.warning(
+                f"⏱️ Timeout sending email to {to_email} (attempt {attempt + 1}/{MAX_RETRIES})"
+            )
+            if attempt < MAX_RETRIES - 1:
+                await asyncio.sleep(RETRY_DELAY)
+
+        except aiosmtplib.errors.SMTPConnectTimeoutError as e:
+            logger.warning(
+                f"🔌 SMTP connection timeout to {SMTP_HOST}:{SMTP_PORT} (attempt {attempt + 1}/{MAX_RETRIES}): {e}"
+            )
+            if attempt < MAX_RETRIES - 1:
+                await asyncio.sleep(RETRY_DELAY)
+
+        except aiosmtplib.errors.SMTPException as e:
+            logger.error(f"❌ SMTP error sending email to {to_email}: {e}")
+            # Don't retry for authentication or other SMTP errors
+            break
+
+        except Exception as e:
+            logger.error(f"❌ Unexpected error sending email to {to_email}: {e}")
+            if attempt < MAX_RETRIES - 1:
+                await asyncio.sleep(RETRY_DELAY)
+
+    # If we get here, all retries failed
+    logger.error(
+        f"❌ Failed to send email to {to_email} after {MAX_RETRIES} attempts. " f"Subject: {subject}"
     )
+
+    # Try Resend API as fallback
+    try:
+        from .resend_service import send_email_via_api
+
+        logger.info("🔄 Attempting to send via Resend API as fallback...")
+        success = await send_email_via_api(to_email, subject, body, html_body)
+        if success:
+            logger.info("✅ Successfully sent email via Resend API fallback")
+        else:
+            logger.error("❌ Resend API fallback also failed")
+    except ImportError:
+        logger.debug("Resend API service not available for fallback")
+    except Exception as e:
+        logger.error(f"❌ Error using Resend API fallback: {e}")
 
 
 async def send_otp_email(email: str, otp: str):
