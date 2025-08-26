@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timedelta
 from typing import Optional
@@ -10,6 +11,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from shared.database import Database, get_db
 from shared.redis_client import get_redis
+
+logger = logging.getLogger(__name__)
 
 auth_router = APIRouter()
 
@@ -126,13 +129,22 @@ async def login(
     otp: str = Form(...),
     db: Database = Depends(get_db),
 ):
+    logger.info(f"🔐 Admin login attempt - identifier: {identifier}, otp: ***{otp[-2:] if len(otp) > 2 else '**'}")
+    print(f"🔐 Admin login attempt - identifier: {identifier}, otp: ***{otp[-2:] if len(otp) > 2 else '**'}")
+    
     # Verify user exists and is admin
     identifier_type = "email" if "@" in identifier else "phone"
+    logger.info(f"🔐 Admin login - Checking database for {identifier_type}: {identifier}")
+    print(f"🔐 Admin login - Checking database for {identifier_type}: {identifier}")
+    
     user = await db.fetch_one(
         f"SELECT * FROM users WHERE {identifier_type} = $1 AND is_admin = true AND is_active = true",
         identifier,
     )
 
+    logger.info(f"🔐 Admin login - User found: {bool(user)}")
+    print(f"🔐 Admin login - User found: {bool(user)}")
+    
     if not user:
         return HTMLResponse(
             """
