@@ -259,25 +259,28 @@ export function Users() {
                 <TableRow key={user.id}>
                   <TableCell>
                     <div className="flex items-center space-x-3">
-                      {user.avatar_url ? (
-                        <img 
-                          src={user.avatar_url} 
-                          alt={`${user.fairyname}'s avatar`}
-                          className="w-8 h-8 rounded-full object-cover border border-gray-200"
-                          onError={(e) => {
-                            // Fallback to initials if image fails to load
-                            const target = e.target as HTMLImageElement;
-                            target.style.display = 'none';
-                            target.nextElementSibling?.classList.remove('hidden');
-                          }}
-                        />
-                      ) : null}
-                      <div 
-                        className={`w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center ${user.avatar_url ? 'hidden' : ''}`}
-                      >
-                        <span className="text-sm font-medium text-white">
-                          {(user.first_name || user.fairyname).charAt(0).toUpperCase()}
-                        </span>
+                      <div className="relative flex-shrink-0">
+                        {user.avatar_url ? (
+                          <img 
+                            src={user.avatar_url} 
+                            alt={`${user.fairyname}'s avatar`}
+                            className="w-8 h-8 rounded-full object-cover border border-gray-200"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = 'none';
+                              const fallback = target.nextElementSibling as HTMLElement;
+                              if (fallback) fallback.style.display = 'flex';
+                            }}
+                          />
+                        ) : null}
+                        <div 
+                          className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center"
+                          style={{ display: user.avatar_url ? 'none' : 'flex' }}
+                        >
+                          <span className="text-sm font-medium text-white">
+                            {(user.first_name || user.fairyname).charAt(0).toUpperCase()}
+                          </span>
+                        </div>
                       </div>
                       <div>
                         <div className="flex items-center space-x-2">
