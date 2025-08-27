@@ -13,6 +13,9 @@ export interface User {
   total_logins: number;
   last_activity_at?: string;
   is_onboarding_completed?: boolean;
+  avatar_url?: string;
+  avatar_uploaded_at?: string;
+  avatar_size_bytes?: number;
   created_at: string;
   updated_at: string;
 }

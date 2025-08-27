@@ -36,6 +36,9 @@ interface PersonInLife {
   relationship?: string;
   species?: string;
   birth_date?: string;
+  photo_url?: string;
+  photo_uploaded_at?: string;
+  photo_size_bytes?: number;
   created_at: string;
 }
 
@@ -280,7 +283,22 @@ export function UserProfile() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+              {user.avatar_url ? (
+                <img 
+                  src={user.avatar_url} 
+                  alt={`${user.fairyname}'s avatar`}
+                  className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-lg"
+                  onError={(e) => {
+                    // Fallback to initials if image fails to load
+                    const target = e.target as HTMLImageElement;
+                    target.style.display = 'none';
+                    target.nextElementSibling?.classList.remove('hidden');
+                  }}
+                />
+              ) : null}
+              <div 
+                className={`w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center ${user.avatar_url ? 'hidden' : ''}`}
+              >
                 <span className="text-xl font-medium text-white">
                   {(user.first_name || user.fairyname).charAt(0).toUpperCase()}
                 </span>
@@ -371,7 +389,22 @@ export function UserProfile() {
                 {people.map((person) => (
                   <div key={person.id} className="flex items-center justify-between">
                     <div className="flex items-center space-x-3">
-                      <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-blue-600 rounded-full flex items-center justify-center">
+                      {person.photo_url ? (
+                        <img 
+                          src={person.photo_url} 
+                          alt={`${person.name}'s photo`}
+                          className="w-8 h-8 rounded-full object-cover border border-gray-200"
+                          onError={(e) => {
+                            // Fallback to icon if image fails to load
+                            const target = e.target as HTMLImageElement;
+                            target.style.display = 'none';
+                            target.nextElementSibling?.classList.remove('hidden');
+                          }}
+                        />
+                      ) : null}
+                      <div 
+                        className={`w-8 h-8 bg-gradient-to-br from-green-500 to-blue-600 rounded-full flex items-center justify-center ${person.photo_url ? 'hidden' : ''}`}
+                      >
                         {person.entry_type === 'pet' ? (
                           <PawPrint className="h-4 w-4 text-white" />
                         ) : (
