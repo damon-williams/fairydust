@@ -1,62 +1,49 @@
 # email_service.py
-import asyncio
+"""
+Email service using Resend API
+Completely removed SMTP support - use Resend API for all email sending
+"""
 import logging
 import os
 from datetime import datetime
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from typing import Optional
-
-import aiosmtplib
 
 logger = logging.getLogger(__name__)
 
-# Email configuration
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USERNAME = os.getenv("SMTP_USERNAME")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD")
+# Resend API configuration
+RESEND_API_KEY = os.getenv("RESEND_API_KEY")
+RESEND_ENABLED = os.getenv("RESEND_API_ENABLED", "true").lower() == "true"
 FROM_EMAIL = os.getenv("FROM_EMAIL", "noreply@fairydust.fun")
-
-# Timeout configuration (in seconds)
-SMTP_TIMEOUT = int(os.getenv("SMTP_TIMEOUT", "30"))  # 30 second timeout
-SMTP_CONNECTION_TIMEOUT = int(
-    os.getenv("SMTP_CONNECTION_TIMEOUT", "10")
-)  # 10 second connection timeout
-
-# Retry configuration
-MAX_RETRIES = int(os.getenv("SMTP_MAX_RETRIES", "3"))
-RETRY_DELAY = int(os.getenv("SMTP_RETRY_DELAY", "5"))  # 5 seconds between retries
-
-# Feature flag to disable emails (useful for local development)
-SMTP_ENABLED = os.getenv("SMTP_ENABLED", "true").lower() == "true"
 
 
 async def send_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None):
-    """Send email - now uses Resend API directly since SMTP is broken on Railway"""
+    """Send email using Resend API"""
 
-    # Use Resend API directly (SMTP doesn't work on Railway)
+    # Check if Resend is explicitly disabled
+    if not RESEND_ENABLED:
+        logger.info(
+            f"📧 Resend API disabled (RESEND_API_ENABLED={os.getenv('RESEND_API_ENABLED', 'not set')})"
+        )
+        logger.info(f"   Would send email to {to_email}: {subject}")
+        return
+
+    if not RESEND_API_KEY:
+        logger.warning(f"⚠️ Resend API key not configured - Cannot send email to {to_email}")
+        logger.warning(
+            "   Set RESEND_API_KEY environment variable with your API key from https://resend.com/api-keys"
+        )
+        return
+
     try:
-        # Check if we have API key
-        api_key = os.getenv("RESEND_API_KEY")
-        if not api_key:
-            # Fallback to SMTP if no API key (for backwards compatibility)
-            logger.warning(
-                "⚠️ No RESEND_API_KEY configured, trying SMTP (likely to fail on Railway)"
-            )
-            await send_email_via_smtp(to_email, subject, body, html_body)
-            return
-
-        # Use Resend API
-        logger.info(f"📧 Sending email to {to_email} via Resend API")
-
         import httpx
+
+        logger.info(f"📧 Sending email to {to_email} via Resend API: {subject}")
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 "https://api.resend.com/emails",
                 headers={
-                    "Authorization": f"Bearer {api_key}",
+                    "Authorization": f"Bearer {RESEND_API_KEY}",
                     "Content-Type": "application/json",
                 },
                 json={
@@ -71,99 +58,18 @@ async def send_email(to_email: str, subject: str, body: str, html_body: Optional
 
             if response.status_code == 200:
                 logger.info(f"✅ Successfully sent email to {to_email}: {subject}")
+                return True
             else:
                 logger.error(f"❌ Resend API error ({response.status_code}): {response.text}")
-                # Don't retry - Resend API errors are usually permanent (bad API key, etc.)
+                logger.error(f"   Request URL: https://api.resend.com/emails")
+                logger.error(f"   From: {FROM_EMAIL}, To: {to_email}")
+                return False
 
     except Exception as e:
-        logger.error(f"❌ Error sending email: {e}")
-        # Try SMTP as last resort
-        logger.info("🔄 Attempting SMTP as last resort...")
-        await send_email_via_smtp(to_email, subject, body, html_body)
+        logger.error(f"❌ Error sending email via Resend API: {e}")
+        return False
 
 
-async def send_email_via_smtp(
-    to_email: str, subject: str, body: str, html_body: Optional[str] = None
-):
-    """Legacy SMTP sending - kept for backwards compatibility but doesn't work on Railway"""
-
-    # Check if SMTP is disabled
-    if not SMTP_ENABLED:
-        logger.info(f"📧 SMTP disabled - Would send email to {to_email}: {subject}")
-        return
-
-    # Check if credentials are configured
-    if not SMTP_USERNAME or not SMTP_PASSWORD:
-        logger.warning(
-            f"⚠️ SMTP credentials not configured - Skipping email to {to_email}: {subject}"
-        )
-        return
-
-    message = MIMEMultipart("alternative")
-    message["From"] = FROM_EMAIL
-    message["To"] = to_email
-    message["Subject"] = subject
-
-    # Add plain text part
-    message.attach(MIMEText(body, "plain"))
-
-    # Add HTML part if provided
-    if html_body:
-        message.attach(MIMEText(html_body, "html"))
-
-    # Retry logic
-    for attempt in range(MAX_RETRIES):
-        try:
-            logger.info(
-                f"📧 Attempting to send email via SMTP to {to_email} (attempt {attempt + 1}/{MAX_RETRIES})"
-            )
-
-            # Send email with timeout
-            await asyncio.wait_for(
-                aiosmtplib.send(
-                    message,
-                    hostname=SMTP_HOST,
-                    port=SMTP_PORT,
-                    username=SMTP_USERNAME,
-                    password=SMTP_PASSWORD,
-                    start_tls=True,
-                    timeout=SMTP_CONNECTION_TIMEOUT,  # Connection timeout
-                ),
-                timeout=SMTP_TIMEOUT,  # Overall operation timeout
-            )
-
-            logger.info(f"✅ Successfully sent email via SMTP to {to_email}: {subject}")
-            return
-
-        except asyncio.TimeoutError:
-            logger.warning(
-                f"⏱️ Timeout sending email to {to_email} (attempt {attempt + 1}/{MAX_RETRIES})"
-            )
-            if attempt < MAX_RETRIES - 1:
-                await asyncio.sleep(RETRY_DELAY)
-
-        except aiosmtplib.errors.SMTPConnectTimeoutError as e:
-            logger.warning(
-                f"🔌 SMTP connection timeout to {SMTP_HOST}:{SMTP_PORT} (attempt {attempt + 1}/{MAX_RETRIES}): {e}"
-            )
-            if attempt < MAX_RETRIES - 1:
-                await asyncio.sleep(RETRY_DELAY)
-
-        except aiosmtplib.errors.SMTPException as e:
-            logger.error(f"❌ SMTP error sending email to {to_email}: {e}")
-            # Don't retry for authentication or other SMTP errors
-            break
-
-        except Exception as e:
-            logger.error(f"❌ Unexpected error sending email to {to_email}: {e}")
-            if attempt < MAX_RETRIES - 1:
-                await asyncio.sleep(RETRY_DELAY)
-
-    # If we get here, all retries failed
-    logger.error(
-        f"❌ Failed to send email via SMTP to {to_email} after {MAX_RETRIES} attempts. "
-        f"Subject: {subject}"
-    )
 
 
 async def send_otp_email(email: str, otp: str):
