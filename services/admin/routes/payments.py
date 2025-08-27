@@ -36,8 +36,7 @@ def get_service_auth_headers():
 async def get_payment_transactions(
     admin_user: dict = Depends(get_current_admin_user),
     user_id: Optional[str] = Query(None, description="Filter by user ID"),
-    status: Optional[str] = Query(None, description="Filter by status"),
-    platform: Optional[str] = Query(None, description="Filter by platform"),
+    status: Optional[str] = Query(None, description="Filter by status (verified, completed, pending, failed)"),
     limit: int = Query(100, le=500, description="Number of transactions to return"),
     offset: int = Query(0, ge=0, description="Offset for pagination"),
 ):
@@ -45,15 +44,25 @@ async def get_payment_transactions(
 
     db = await get_db()
 
-    # Build query
+    # Build query - improved with user info and filtering
     query = """
         SELECT
-            id, user_id, amount, type, status, description,
-            payment_id, receipt_verification_status, apple_transaction_id,
-            apple_product_id, apple_purchase_date_ms, payment_amount_cents,
-            created_at, metadata
-        FROM dust_transactions
-        WHERE type = 'purchase'
+            dt.id, 
+            dt.user_id,
+            u.fairyname,
+            dt.amount as dust_amount, 
+            dt.description,
+            dt.status as transaction_status,
+            dt.receipt_verification_status,
+            dt.apple_transaction_id,
+            dt.apple_product_id,
+            dt.payment_amount_cents,
+            dt.created_at,
+            dt.metadata
+        FROM dust_transactions dt
+        JOIN users u ON dt.user_id = u.id
+        WHERE dt.type = 'purchase'
+        AND (dt.apple_transaction_id IS NULL OR dt.apple_transaction_id NOT LIKE '2%')
     """
 
     params = []
@@ -61,23 +70,21 @@ async def get_payment_transactions(
 
     if user_id:
         param_count += 1
-        query += f" AND user_id = ${param_count}"
+        query += f" AND dt.user_id = ${param_count}"
         params.append(UUID(user_id))
 
     if status:
         param_count += 1
-        query += f" AND status = ${param_count}"
-        params.append(status)
+        if status == "verified":
+            query += f" AND dt.receipt_verification_status = ${param_count}"
+            params.append("verified")
+        else:
+            query += f" AND dt.status = ${param_count}"
+            params.append(status)
 
-    if platform:
-        if platform == "ios":
-            query += " AND apple_transaction_id IS NOT NULL"
-        elif platform == "android":
-            query += " AND payment_id LIKE '%android%'"
-        elif platform == "stripe":
-            query += " AND payment_id LIKE '%stripe%'"
+    # Platform filter removed - iOS only app
 
-    query += " ORDER BY created_at DESC"
+    query += " ORDER BY dt.created_at DESC"
 
     param_count += 1
     query += f" LIMIT ${param_count}"
