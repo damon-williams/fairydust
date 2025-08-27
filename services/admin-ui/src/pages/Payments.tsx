@@ -11,15 +11,14 @@ import { toast } from 'sonner';
 interface PaymentTransaction {
   id: string;
   user_id: string;
-  amount: number;
-  type: string;
-  status: string;
+  fairyname: string;
+  dust_amount: number;
+  transaction_status: string;
   description: string;
   payment_id?: string;
   receipt_verification_status?: string;
   apple_transaction_id?: string;
   apple_product_id?: string;
-  apple_purchase_date_ms?: number;
   payment_amount_cents?: number;
   created_at: string;
   metadata?: any;
@@ -39,11 +38,10 @@ export default function Payments() {
   const [loading, setLoading] = useState(true);
   const [searchUserId, setSearchUserId] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
-  const [filterPlatform, setFilterPlatform] = useState('all');
 
   useEffect(() => {
     fetchPaymentData();
-  }, [filterStatus, filterPlatform, searchUserId]);
+  }, [filterStatus, searchUserId]);
 
   const fetchPaymentData = async () => {
     try {
@@ -53,7 +51,6 @@ export default function Payments() {
       const params = new URLSearchParams();
       if (searchUserId) params.append('user_id', searchUserId);
       if (filterStatus !== 'all') params.append('status', filterStatus);
-      if (filterPlatform !== 'all') params.append('platform', filterPlatform);
       
       const transactionsResponse = await AdminAPI.get(`/payments/transactions?${params}`);
       setTransactions(transactionsResponse.transactions || []);
@@ -77,20 +74,11 @@ export default function Payments() {
       return <Badge variant="secondary">Completed</Badge>;
     } else if (verificationStatus === 'failed') {
       return <Badge variant="destructive">Failed Verification</Badge>;
+    } else if (status === 'pending') {
+      return <Badge variant="outline">Pending</Badge>;
     } else {
       return <Badge variant="outline">{status}</Badge>;
     }
-  };
-
-  const getPlatformBadge = (transaction: PaymentTransaction) => {
-    if (transaction.apple_transaction_id) {
-      return <Badge variant="outline" className="bg-gray-100">🍎 iOS</Badge>;
-    } else if (transaction.payment_id?.includes('android')) {
-      return <Badge variant="outline" className="bg-green-100">🤖 Android</Badge>;
-    } else if (transaction.payment_id?.includes('stripe')) {
-      return <Badge variant="outline" className="bg-purple-100">💳 Stripe</Badge>;
-    }
-    return <Badge variant="outline">Other</Badge>;
   };
 
   const formatCurrency = (cents?: number) => {
@@ -100,11 +88,6 @@ export default function Payments() {
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleString();
-  };
-
-  const formatAppleDate = (timestampMs?: number) => {
-    if (!timestampMs) return 'N/A';
-    return new Date(timestampMs).toLocaleString();
   };
 
   if (loading) {
@@ -183,7 +166,7 @@ export default function Payments() {
           <CardTitle>Filters</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium mb-2 block">User ID</label>
               <Input
@@ -201,24 +184,10 @@ export default function Payments() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="verified">✅ Verified (Apple confirmed)</SelectItem>
+                  <SelectItem value="completed">Completed (Transaction done)</SelectItem>
+                  <SelectItem value="pending">Pending (In progress)</SelectItem>
                   <SelectItem value="failed">Failed</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div>
-              <label className="text-sm font-medium mb-2 block">Platform</label>
-              <Select value={filterPlatform} onValueChange={setFilterPlatform}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All platforms" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Platforms</SelectItem>
-                  <SelectItem value="ios">iOS</SelectItem>
-                  <SelectItem value="android">Android</SelectItem>
-                  <SelectItem value="stripe">Stripe</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -238,43 +207,40 @@ export default function Payments() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>User ID</TableHead>
-                <TableHead>Platform</TableHead>
+                <TableHead>User</TableHead>
                 <TableHead>Product</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Revenue</TableHead>
+                <TableHead>DUST Earned</TableHead>
+                <TableHead>Price (USD)</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Apple Transaction</TableHead>
-                <TableHead>Purchase Date</TableHead>
-                <TableHead>Created</TableHead>
+                <TableHead>Date</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {transactions.map((transaction) => (
                 <TableRow key={transaction.id}>
-                  <TableCell className="font-mono text-xs">
-                    {transaction.user_id.substring(0, 8)}...
+                  <TableCell>
+                    <div>
+                      <div className="font-medium">{transaction.fairyname}</div>
+                      <div className="text-xs text-gray-500 font-mono">{transaction.user_id.substring(0, 8)}...</div>
+                    </div>
                   </TableCell>
-                  <TableCell>{getPlatformBadge(transaction)}</TableCell>
                   <TableCell>
                     <div>
                       <div className="font-medium">{transaction.apple_product_id || 'N/A'}</div>
-                      <div className="text-xs text-gray-500">{transaction.amount} DUST</div>
+                      <div className="text-xs text-gray-500">{transaction.description || ''}</div>
                     </div>
                   </TableCell>
-                  <TableCell>{transaction.amount} DUST</TableCell>
-                  <TableCell>{formatCurrency(transaction.payment_amount_cents)}</TableCell>
+                  <TableCell>{transaction.dust_amount} DUST</TableCell>
+                  <TableCell className="font-semibold">{formatCurrency(transaction.payment_amount_cents)}</TableCell>
                   <TableCell>
-                    {getStatusBadge(transaction.status, transaction.receipt_verification_status)}
+                    {getStatusBadge(transaction.transaction_status, transaction.receipt_verification_status)}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     {transaction.apple_transaction_id ? 
                       `${transaction.apple_transaction_id.substring(0, 12)}...` : 
                       'N/A'
                     }
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {formatAppleDate(transaction.apple_purchase_date_ms)}
                   </TableCell>
                   <TableCell className="text-xs">
                     {formatDate(transaction.created_at)}

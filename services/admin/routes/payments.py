@@ -124,7 +124,7 @@ async def get_payment_stats(admin_user: dict = Depends(get_current_admin_user)):
     db = await get_db()
 
     try:
-        # Overall stats
+        # Overall stats - exclude TestFlight transactions (apple_transaction_id starting with '2')
         stats_query = """
             SELECT
                 COUNT(*) as total_transactions,
@@ -134,11 +134,12 @@ async def get_payment_stats(admin_user: dict = Depends(get_current_admin_user)):
                 COUNT(CASE WHEN apple_transaction_id IS NOT NULL THEN 1 END) as apple_transactions
             FROM dust_transactions
             WHERE type = 'purchase'
+                AND (apple_transaction_id IS NULL OR apple_transaction_id NOT LIKE '2%')
         """
 
         stats = await db.fetch_one(stats_query)
 
-        # Recent 7 days revenue trend
+        # Recent 7 days revenue trend - exclude TestFlight transactions
         trend_query = """
             SELECT
                 DATE(created_at) as date,
@@ -147,13 +148,14 @@ async def get_payment_stats(admin_user: dict = Depends(get_current_admin_user)):
             FROM dust_transactions
             WHERE type = 'purchase'
                 AND created_at >= CURRENT_DATE - INTERVAL '7 days'
+                AND (apple_transaction_id IS NULL OR apple_transaction_id NOT LIKE '2%')
             GROUP BY DATE(created_at)
             ORDER BY date DESC
         """
 
         trend_data = await db.fetch_all(trend_query)
 
-        # Top products
+        # Top products - exclude TestFlight transactions
         products_query = """
             SELECT
                 apple_product_id,
@@ -164,6 +166,7 @@ async def get_payment_stats(admin_user: dict = Depends(get_current_admin_user)):
             WHERE type = 'purchase'
                 AND apple_product_id IS NOT NULL
                 AND created_at >= CURRENT_DATE - INTERVAL '30 days'
+                AND (apple_transaction_id IS NULL OR apple_transaction_id NOT LIKE '2%')
             GROUP BY apple_product_id
             ORDER BY purchase_count DESC
             LIMIT 10
