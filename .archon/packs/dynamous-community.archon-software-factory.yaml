@@ -1,0 +1,21 @@
+# Settings for the software factory pack (dynamous-community/archon-software-factory). Commit this
+# file: every run reads it from its own checkout.
+#
+# Only the settings the kit chooses are here. Every other setting keeps the pack's default (see
+# "Policy files and project settings" in the pack's README). Add a key only if the pack's README
+# names it: an unknown key refuses every run.
+settings:
+  # What the project is for and what is in and out of scope.
+  product_policy: direction.md
+  triage_policy: direction.md
+
+  # The engineering conventions every change follows (architecture.md is reached from AGENTS.md).
+  plan_policy: engineering.md
+  build_policy: engineering.md
+  review_policy: engineering.md
+  test_policy: engineering.md
+
+  # The command that proves a change works, run from the project's root in the worktree's own
+  # environment. The land stage runs it because the project has no CI yet. Phase 1 of PRD.md
+  # adds CI; remove this line once CI runs on every pull request.
+  validate_command: ".venv/bin/pytest"

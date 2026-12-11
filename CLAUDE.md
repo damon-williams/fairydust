@@ -4,25 +4,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-fairydust is a **mobile app backend** that powers a collection of AI-powered mini-apps using DUST (virtual currency) for AI operation costs. Provides microservices for user management, app marketplace, content storage, and DUST economy.
+fairydust is a **mobile app backend** that powers a collection of AI-powered mini-apps using DUST (virtual currency) for AI operation costs. Provides microservices for user management, app management, content management, and DUST economy.
 
 ## Environment Variables
 
-### Required API Keys
-- `ANTHROPIC_API_KEY`: LLM provider for content generation
-- `OPENAI_API_KEY`: LLM provider for content generation,
-- `GOOGLE_PLACES_API_KEY`: Restaurant discovery (content service)
-- `TRIPADVISOR_API_KEY`: Activity search (content service)
+### LLM API Keys
+- `ANTHROPIC_API_KEY`: LLM provider
+- `OPENAI_API_KEY`: LLM provider
+- `REPICATE_API_TOKEN`: Image and Video provider
 
 ### HubSpot CRM Integration
 - `ZAPIER_HUBSPOT_WEBHOOK`: Zapier webhook URL for syncing users to HubSpot
 - `HUBSPOT_WEBHOOK_ENABLED`: Enable/disable HubSpot webhook (optional, default: true)
 
 ### Service Authentication
-- `SERVICE_JWT_TOKEN`: JWT token for service-to-service authentication (apps → ledger)
-  - Must be an admin user JWT token for ledger service operations
-  - Used for referral/promotional code DUST grants
-  - Falls back to user token if not set
+- `SERVICE_JWT_TOKEN`: JWT token for service-to-service authentication (eg. apps → ledger)
 
 ## Commands
 
@@ -96,42 +92,17 @@ SKIP_SCHEMA_INIT=true  # admin service only
 
 ### Key Patterns
 - JWT auth (1hr access, 30day refresh)
-- DUST grants handled by apps, not identity service
+- DUST consumption handled by apps, not content service
 - Environment-based service URLs (staging/production)
 - Centralized utilities in `/shared/`
-- Rate limiting: 15 recipes/hour, 5 stories/hour
 - Raw SQL with asyncpg (no ORM)
 
-## Content Service Apps
-
-### Recipe App
-- **Generate**: `POST /apps/recipe/generate` - Create new recipes
-- **Adjust**: `POST /apps/recipe/adjust` - Modify existing recipes
-- **List**: `GET /users/{user_id}/recipes` - Get user's recipes
-- **Features**: Complexity levels, dietary restrictions, "People in My Life" personalization
-
-### Story App  
-- **Generate**: `POST /apps/story/generate` - Create personalized stories
-- **Length options**: Short (2 DUST), Medium (4 DUST), Long (6 DUST)
-- **Genres**: Adventure, Fantasy, Romance, Comedy, Mystery, Family, Bedtime
-- **Features**: Character integration, target audience filtering
-
-### Activity App
-- **Search**: `POST /activity/search` - Find local activities
-- **TripAdvisor integration** for attractions/destinations
-- **AI-powered recommendations** with personalization
-- **Cost**: 3 DUST per search
-
-### Restaurant App
-- **Generate**: `POST /restaurant/generate` - Find restaurant recommendations
-- **Google Places integration** with OpenTable booking
-- **Features**: Cuisine filtering, party size, special occasions
 
 ## Key Implementation Details
 
 ### LLM System
-- **Providers**: Anthropic (primary), OpenAI (fallback)
-- **Cost calculation**: Server-side only via `/shared/llm_pricing.py`
+- **Providers**: Anthropic, OpenAI
+- **Cost calculation**: Server-side via `/shared/llm_pricing.py`
 - **Usage logging**: All LLM calls logged with tokens, cost, latency
 - **App configuration**: Per-app model selection and parameters via Admin Portal
 

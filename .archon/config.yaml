@@ -1,0 +1,16 @@
+# Archon project settings. Commit this file: every factory run reads it from its own checkout.
+#
+# Models: the setup (step 3 of the pack's guided setup) asks which models each of the factory's
+# jobs runs on, and keeps that choice in a models file next to your bindings, outside the
+# repository. Without one, each job runs on Archon's default model for its size, which
+# `archon doctor` shows.
+
+worktree:
+  # Base every worktree on develop (staging) without asking GitHub first (a failed lookup
+  # kills the run). Changes land on develop; only the owner promotes to main (production).
+  baseBranch: develop
+  # Each new worktree gets its own Python 3.11 environment in .venv, so `.venv/bin/pytest`
+  # works in it at once. Needs uv on the PATH.
+  postCreate:
+    - uv venv --python 3.11 .venv
+    - uv pip install --python .venv/bin/python -r requirements-test.txt -r services/content/requirements.txt ruff==0.1.8
