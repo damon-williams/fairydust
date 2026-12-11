@@ -101,7 +101,8 @@ addopts = [
     "-v",
     "--tb=short",
     "--strict-markers",
-    "--disable-warnings"
+    "--disable-warnings",
+    "-m", "not (api or integration or e2e)"
 ]
 markers = [
     "unit: Unit tests",

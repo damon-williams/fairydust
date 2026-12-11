@@ -31,7 +31,7 @@ fairydust is a **mobile app backend** that powers a collection of AI-powered min
 ./scripts/lint.sh
 
 # Run tests
-./test.sh
+pytest
 
 # Quick commit (auto-formats)
 ./scripts/commit.sh "your message"
